@@ -1,0 +1,53 @@
+[project]
+name = "bibupdater"
+version = "0.1.0"
+description = "CLI to refresh BibTeX entries using DBLP"
+readme = "README.md"
+authors = [{ name = "Alex" }]
+requires-python = ">=3.9"
+dependencies = [
+    "bibtexparser>=1.4.0",
+    "requests>=2.31.0",
+]
+keywords = ["bibtex", "dblp", "cli", "reference-management"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Text Processing :: Markup :: LaTeX",
+    "Topic :: Utilities",
+]
+license = { file = "LICENSE" }
+
+[project.urls]
+Homepage = "https://github.com/alex/bibupdater"
+Repository = "https://github.com/alex/bibupdater"
+Issues = "https://github.com/alex/bibupdater/issues"
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.0.0",
+    "pytest>=7.4",
+    "ruff>=0.6",
+    "twine>=4.0",
+]
+
+[project.scripts]
+bibupdater = "bibupdater.cli:main"
+
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

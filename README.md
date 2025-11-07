@@ -45,11 +45,22 @@ If you omit `--output`, the input file is overwritten in place. Run with `--dry-
 | `--limit N` | Process at most `N` entries (useful for spot checks). |
 | `--min-score FLOAT` | Reject matches below the provided similarity threshold (default `0.8`). |
 | `--throttle SECONDS` | Sleep between DBLP requests to respect local rate limits. |
+| `--interactive` | Prompt before each update to review and approve changes. |
 | `--verbose` | Emit debug-level logging for troubleshooting. |
 
 ### Interactive Decisions
 
 When both conference and journal editions are available, `bibupdater` asks which one to keep. The tool infers your preference from the existing entry when possible and only prompts when it is unsure. In non-interactive shells (e.g. CI) it automatically retains the conference version so runs never block.
+
+### Interactive Mode
+
+Pass `--interactive` to review each proposed update before applying it. The tool displays a side-by-side diff of the current and updated BibTeX entries, then prompts:
+
+- **Y** (or Enter): accept the update
+- **N**: keep the original entry
+- **Q**: quit and preserve all remaining entries unchanged
+
+This mode is helpful when you want fine-grained control over which updates to apply.
 
 ### Status Comments
 

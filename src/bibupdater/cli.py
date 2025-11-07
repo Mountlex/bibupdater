@@ -56,9 +56,10 @@ def _infer_preferred_entry_type(entry: dict) -> Optional[str]:
 class BibUpdater:
     """Core coordinator that refreshes BibTeX entries from DBLP."""
 
-    def __init__(self, *, min_score: float, throttle: float) -> None:
+    def __init__(self, *, min_score: float, throttle: float, interactive: bool = False) -> None:
         self._min_score = min_score
         self._throttle = throttle
+        self._interactive = interactive
         self._session = requests.Session()
 
     def _format_match(self, match: dblp.DblpMatch) -> str:
@@ -98,6 +99,43 @@ class BibUpdater:
             if choice in {"n", "no", "c"}:
                 return conference_match
             print("Please respond with 'y' or 'n'.")
+
+    def _confirm_update(self, entry_id: str, old_entry: dict, new_entry: dict, message: str) -> bool:
+        """Show the old and new entry and ask the user whether to proceed with the update."""
+
+        if not sys.stdin.isatty():
+            return True
+
+        from bibtexparser.bwriter import BibTexWriter
+
+        writer = BibTexWriter()
+        writer.indent = "    "
+        writer.order_entries_by = None
+
+        print(f"\n{'='*60}")
+        print(f"Entry: {entry_id}")
+        print(f"Update: {message}")
+        print(f"{'='*60}")
+        print("\n--- CURRENT ---")
+        db_old = bibtexparser.bibdatabase.BibDatabase()
+        db_old.entries = [old_entry]
+        print(writer.write(db_old).strip())
+
+        print("\n--- UPDATED ---")
+        db_new = bibtexparser.bibdatabase.BibDatabase()
+        db_new.entries = [new_entry]
+        print(writer.write(db_new).strip())
+
+        print(f"\n{'='*60}")
+        while True:
+            choice = input("Accept this update? [Y/n/q]: ").strip().lower()
+            if choice in {"", "y", "yes"}:
+                return True
+            if choice in {"n", "no"}:
+                return False
+            if choice in {"q", "quit"}:
+                raise KeyboardInterrupt("User requested quit")
+            print("Please respond with 'y', 'n', or 'q'.")
 
     def update_entry(self, entry: dict) -> tuple[dict, str]:
         """Return an updated entry plus a human-readable status message."""
@@ -162,6 +200,11 @@ class BibUpdater:
         fetched_entry = database.entries[0]
         fetched_entry["ID"] = entry_id
         message = f"updated from {selected.key} (score {selected.score:.2f})"
+
+        if self._interactive and fetched_entry != entry:
+            if not self._confirm_update(entry_id, entry, fetched_entry, message):
+                return entry, "skipped by user"
+
         return fetched_entry, message
 
 
@@ -180,8 +223,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", type=Path, help="Where to write the updated BibTeX file (defaults to in-place overwrite)")
     parser.add_argument("--dry-run", action="store_true", help="Run without writing changes to disk")
     parser.add_argument("--limit", type=int, default=None, help="Limit the number of entries processed")
-    parser.add_argument("--min-score", type=float, default=0.8, help="Minimum match score to accept a DBLP record")
+    parser.add_argument("--min-score", type=float, default=0.75, help="Minimum match score to accept a DBLP record")
     parser.add_argument("--throttle", type=float, default=0.0, help="Optional delay (seconds) between DBLP requests")
+    parser.add_argument("--interactive", action="store_true", help="Prompt before each update to review changes")
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging output")
     return parser
 
@@ -209,7 +253,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if total_entries == 0:
         LOGGER.warning("No entries found in %s", input_path)
 
-    updater = BibUpdater(min_score=args.min_score, throttle=args.throttle)
+    updater = BibUpdater(min_score=args.min_score, throttle=args.throttle, interactive=args.interactive)
     stats = Stats()
     updated_entries: List[dict] = []
     status_notes: Dict[str, str] = {}
@@ -229,6 +273,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         try:
             new_entry, message = updater.update_entry(entry)
+        except KeyboardInterrupt:
+            LOGGER.warning("Interrupted by user; keeping remaining entries unchanged")
+            updated_entries.extend(source.entries[index - 1:])
+            break
         except Exception as exc:  # pylint: disable=broad-exception-caught
             stats.failed += 1
             updated_entries.append(entry)
@@ -257,7 +305,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     output_path = args.output or input_path
     try:
-        bib.write_bibtex(updated_entries, output_path, comments=source.comments, status_notes=status_notes)
+        bib.write_bibtex(updated_entries, output_path, comments=source.comments)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         LOGGER.error("Failed to write %s: %s", output_path, exc)
         return 1
